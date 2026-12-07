@@ -17,14 +17,26 @@ Every dispatch and every edition is kept in **Netlify Database** (Postgres). Tha
 **The Almanac**: a year in print with totals, a month-by-month chart, the masthead ledger, every front page of the year,
 and a year-end *Letter from the Editor* written from the whole year's dispatches (cached in the database).
 
-No accounts. Found a paper, share the link with your team, file, press, read. Print it if you like (there is a print stylesheet).
+One click on the landing page prints a demo front page in about ten seconds. No accounts. Found a paper, share the link with your team, file, press, read. Print it if you like (there is a print stylesheet).
 
 ## How the Netlify primitives are used
 
-| Primitive | What it does here |
-| --- | --- |
-| Netlify Database | Schema + sample data shipped as migrations in `netlify/database/migrations`. Papers, dispatches, editions and almanac letters. Going to press runs in a transaction so a dispatch is printed exactly once. The almanac is pure SQL aggregation over the year. |
-| Netlify AI Gateway | `netlify/functions/api.mts` calls the OpenAI SDK with no keys; the gateway injects them. One call sets the front page as structured JSON; one writes the year-end letter. A daily cap and a per-paper cooldown protect free-plan credits, and if the gateway is unavailable the compositor sets the page by hand so the press never stops. |
+**Netlify AI Gateway: two labs, one press, no keys.**
+1. The night editor (OpenAI `gpt-5.4-mini`) turns the wire into a structured JSON front page.
+2. The fact-checker (Anthropic `claude-haiku-4-5`) reads the finished page against the numbered dispatches and sends back any invented fact, wrong attribution or wrong byline.
+3. If anything is flagged, the editor rewrites those lines. The page prints with a "Fact-checked" stamp and the checker's notes.
+4. Every stage streams to the browser as NDJSON, so the press room shows the newsroom working in real time.
+5. The Almanac's year-end Letter from the Editor is written from the whole year's dispatches and cached.
+Daily/monthly caps protect free-plan credits; if the gateway is unavailable the compositor hand-sets the page so the press never stops.
+
+**Netlify Database: the morgue.**
+- Schema, sample data and data fixes ship as migrations in `netlify/database/migrations`, applied on deploy.
+- Going to press is one transaction with an advisory lock, so a dispatch is printed exactly once.
+- A generated `tsvector` column + GIN index gives full-text search over every front page, with highlighted snippets.
+- The Almanac is SQL aggregation over the year (by kind, by person, by month, fact-check totals).
+- Per-visitor rate limits live in the database; a scheduled function tidies the public sample paper and expires scratch demo papers.
+
+**Also:** per-edition share cards rendered on the fly (`/og/:paper/:n.png`, satori + resvg), per-edition titles for link previews, a print stylesheet, link and abuse filtering on the public wire.
 
 ## Run it
 
