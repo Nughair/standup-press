@@ -147,3 +147,10 @@ table.ledger{width:100%;border-collapse:collapse;font-family:var(--mono);font-si
 .letter-title{font-family:var(--display);font-weight:400;font-size:clamp(1.8rem,3.6vw,2.8rem);line-height:1.05;text-align:center;margin:.2rem 0 .8rem;text-wrap:balance}
 .letterbox .cols p:first-child::first-letter{float:left;font-family:var(--display);font-size:3.4rem;line-height:.82;padding:.25rem .35rem 0 0}
 .signoff{font-style:italic;text-align:right}
+.cta{margin:.2rem 0 .9rem}
+.wire.mini{max-height:none}.wire.mini li{grid-template-columns:auto 1fr;font-size:.78rem;padding:.3rem 0}
+.exhibit .arrow{font-family:var(--mono);font-size:.72rem;text-align:center;margin:.5rem 0;letter-spacing:.06em}
+.mini-page{border:1px solid var(--rule);padding:.55rem .6rem;background:#f8f3e6}
+.mini-page b{display:block;font-family:var(--display);font-weight:400;font-size:1.2rem;line-height:1.1;margin-bottom:.3rem}
+.mini-page span{font-size:.78rem;font-style:italic}
+[hidden]{display:none!important}

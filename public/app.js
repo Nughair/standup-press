@@ -135,7 +135,8 @@ function emptyFront(paper) {
         h("p", { class: "deck" }, "Below this page sits the wire desk. File what you shipped, what you are on, what is stuck, and who deserves a thank-you."),
         h("div", { class: "cols" },
           h("p", {}, "Share this page's link with your team. Anyone holding it can file. When the wire has enough copy, press the button and the night editor will set the front page: the biggest ship as the lead, blockers in the classifieds, thank-yous as letters."),
-          h("p", {}, "Every edition is filed in the morgue, so by December you have a year in print."))),
+          h("p", {}, "Every edition is filed in the morgue, so by December you have a year in print."),
+          h("p", {}, "In a hurry? Use “Fill the wire with a sample day” below, then go to press. Or ", h("a", { href: "/p/hollyhock-ledger", "data-link": "" }, "read the sample paper"), " to see a full year."))),
       h("aside", { class: "side" }, h("div", { class: "box" }, h("h4", {}, "Help Wanted"),
         h("div", { class: "classified" }, h("b", {}, "Reporters"), "Small team seeks people who did things yesterday. No experience needed.", h("i", {}, "Apply at the wire desk below"))))));
 }
@@ -156,6 +157,7 @@ function deskView(paper, desk, archive, onPrinted) {
       [h("li", { class: "empty" }, "The wire is quiet.")]));
     pressBtn.disabled = !items.length;
     pressBtn.textContent = items.length ? `Go to press · ${items.length} on the wire` : "Go to press";
+    sampleBtn.hidden = items.length > 0;
   };
   const spike = async (d) => {
     try { await api(`papers/${paper.slug}/dispatches/${d.id}`, { method: "DELETE" }); items = items.filter((x) => x.id !== d.id); renderWire(); }
@@ -201,14 +203,30 @@ function deskView(paper, desk, archive, onPrinted) {
     clearInterval(tick); overlay.remove();
   });
 
-  renderWire();
+  const sampleDay = async () => {
+    const names = [localStorage.getItem("byline") || "You", "Sam", "Noor"];
+    const day = [
+      [names[1], "shipped", "Shipped the new onboarding checklist. Three new hires used it this week without asking a single question."],
+      [names[0], "doing", "Halfway through moving our reports off the old cron box. Nightly totals now come from the database."],
+      [names[2], "blocked", "Can't publish the pricing page until legal signs off the refund wording. Who knows who to ask?"],
+      [names[2], "kudos", "Thank you Sam for pairing on the flaky test. It was a timezone, of course."],
+      [names[1], "note", "Coffee machine on floor two is fixed. Morale up an estimated 40 percent."],
+    ];
+    for (const [author, kind, body] of day) {
+      try { const { dispatch } = await api(`papers/${paper.slug}/dispatches`, { method: "POST", body: JSON.stringify({ author, kind, body }) }); items.push(dispatch); }
+      catch (e) { msg.className = "msg err"; msg.textContent = e.message; break; }
+    }
+    renderWire();
+  };
+  const sampleBtn = h("button", { class: "btn ghost", type: "button", onclick: sampleDay }, "Fill the wire with a sample day");
+    renderWire();
   const share = location.origin + `/p/${paper.slug}`;
   return h("section", { class: "desk noprint", "aria-label": "Wire desk" },
     h("div", { class: "card" }, h("h3", {}, "The Wire Desk"),
       h("p", { class: "hint" }, "Keep it to a sentence or two. Shipped, in progress, blocked, kudos, or a note for the paper."),
       form, msg),
     h("div", {},
-      h("div", { class: "card" }, h("h3", {}, "On the Wire"), wire, h("div", { class: "row" }, pressBtn)),
+      h("div", { class: "card" }, h("h3", {}, "On the Wire"), wire, h("div", { class: "row" }, pressBtn, sampleBtn)),
       h("div", { class: "card", style: "margin-top:1.2rem" }, h("h3", {}, "The Morgue"),
         archive.length ? h("ul", { class: "morgue" }, archive.map((a) => h("li", {},
           h("span", { class: "no" }, `No. ${a.number}`),
@@ -333,12 +351,23 @@ function home() {
         h("div", { class: "kicker" }, "Work Tools"),
         h("h2", {}, "Team swaps daily standup for a morning paper, reads it with coffee"),
         h("p", { class: "deck" }, "Dispatches filed through the day are set overnight into a proper front page. Blockers land in the classifieds. Thank-yous become letters to the editor."),
+        h("div", { class: "row cta" },
+          h("a", { class: "btn red", href: "/p/hollyhock-ledger", "data-link": "" }, "Read the sample paper →"),
+          h("a", { class: "btn ghost", href: "#found", onclick: (e) => { e.preventDefault(); document.getElementById("name").focus(); } }, "Start your own, free")),
         h("p", { class: "byline" }, "From the Wire Desk"),
         h("div", { class: "cols" },
           h("p", {}, "The standup meeting asks fifteen people to listen to fourteen updates that do not concern them. The paper asks nothing. You file a sentence when something happens: shipped, in progress, blocked, or a thank-you to a colleague. Nobody has to be in the same room or the same time zone."),
           h("p", {}, "When the wire has enough copy, anyone presses the button. A night editor working through Netlify AI Gateway reads every dispatch and sets the page: the biggest ship takes the lead, smaller items become stories, anything stuck goes into Help Wanted with the name of who to call. The editor is told to use only what was filed. It may add wit; it may not add facts."),
           h("p", {}, "Every edition is kept in the morgue, which lives in Netlify Database. By December the paper has become something nobody planned to write: a year in print, with an almanac that counts what shipped, what stalled and who said thank you most."))),
       h("aside", { class: "side" },
+        h("div", { class: "box exhibit" }, h("h4", {}, "From the Wire to the Page"),
+          h("ul", { class: "wire mini" },
+            h("li", {}, h("span", { class: "tag" }, "Shipped"), h("span", {}, h("b", {}, "Ada"), " — Invoice export is live.")),
+            h("li", {}, h("span", { class: "tag blocked" }, "Blocked"), h("span", {}, h("b", {}, "Jun"), " — Need a yes on the SMS budget.")),
+            h("li", {}, h("span", { class: "tag" }, "Kudos"), h("span", {}, h("b", {}, "Mira"), " — Thanks Ada for staying late."))),
+          h("div", { class: "arrow" }, "set overnight by the editor ↓"),
+          h("div", { class: "mini-page" }, h("b", {}, "Invoice export ships; finance stops pasting"),
+            h("span", {}, "Help Wanted: a yes on the SMS budget · Letters: “Thanks, Ada”"))),
         h("div", { class: "box" }, h("h4", {}, "Found a Paper"), h("p", { style: "font-size:.9rem;margin:.1rem 0 .4rem" }, "Free. No account. Share the link with your team."), form),
         h("div", { class: "box" }, h("h4", {}, "How It Works"),
           h("ol", { class: "how" }, h("li", {}, "File short dispatches through the day."), h("li", {}, "Go to press. The night editor sets the page."), h("li", {}, "Read it in the morning. Print it if you like."), h("li", {}, "At year end, open the Almanac."))),

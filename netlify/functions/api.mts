@@ -3,6 +3,8 @@ import { getDatabase } from "@netlify/database";
 import OpenAI from "openai";
 
 const db = getDatabase();
+const env = (k: string) => process.env[k] ?? (globalThis as any).Netlify?.env?.get?.(k);
+const ai = () => new OpenAI({ apiKey: env("OPENAI_API_KEY"), baseURL: env("OPENAI_BASE_URL") });
 const KINDS = ["shipped", "doing", "blocked", "kudos", "note"] as const;
 type Kind = (typeof KINDS)[number];
 const MODEL = process.env.PRESS_MODEL || "gpt-5.4-mini";
@@ -58,11 +60,12 @@ Rules, strictly:
 - Use ONLY facts in the dispatches. Never invent projects, numbers, names, customers or outcomes. You may add colour and wit, not facts.
 - Every person named must be a dispatch author or someone named inside a dispatch.
 - Lead story: the most consequential "shipped" item (or the most interesting item if nothing shipped).
-- Headlines: classic newspaper style. Short, concrete, active verbs, present tense, max 9 words. No clickbait, no colons, no emoji, no exclamation marks.
+- Headlines: newspaper style in sentence case (capitalise only the first word and names). Short, concrete, active verbs, present tense, 5 to 9 words. No clickbait, no colons, no emoji, no exclamation marks.
+- Lead body: 2 or 3 paragraphs, 110 to 170 words in total, reported like a real news story (what happened, who did it, why it matters to the team).
 - Voice: dry, warm, understated, like a good local paper. Plain English. Avoid buzzwords and these words entirely: delve, tapestry, testament, seamless, leverage, synergy, game-changer, journey, robust, elevate.
 - "blocked" dispatches become Help Wanted classifieds: what is needed, who to call. Keep them practical.
-- "kudos" dispatches become Letters to the Editor, written warmly in the voice of the person who filed them.
-- weather: a forecast for the team's day inferred from the mood of the dispatches (e.g. "Clearing by noon once the migration lands"). high/low are short phrases, not temperatures.
+- "kudos" dispatches become Letters to the Editor, written warmly in the voice of the person who filed them. Never repeat kudos as stories.
+- weather: a forecast for the team's day inferred from the mood of the dispatches, max 8 words (e.g. "Clearing by noon once the migration lands"). high and low are 2 to 4 word phrases, not temperatures.
 - quote: a real line taken verbatim from a dispatch, attributed to its author.
 - correction: one gentle, funny "Correction" about an earlier, imaginary misprint, harmless and about the paper itself, not about a person.
 - Bylines look like "By Ada Okafor" for people, or "From the Wire Desk".
@@ -74,7 +77,7 @@ Return JSON only, matching exactly:
  "weather":{"summary":string,"high":string,"low":string},
  "quote":{"text":string,"who":string},
  "correction":string}
-stories: 1 to 4 items covering the remaining notable shipped/doing/note items (group small ones). Each body 1 or 2 short paragraphs.`;
+stories: 1 to 4 items covering the remaining shipped/doing/note items (group small ones; never the lead item again). Each body 1 or 2 short paragraphs. kicker is one or two words, e.g. "Shipped", "In the works", "Notes".`;
 
 type Dispatch = { id: number; author: string; kind: Kind; body: string; created_at: string };
 
@@ -99,14 +102,14 @@ function tidy(raw: any) {
     })).filter((l: any) => l.text),
     weather: { summary: clean(raw?.weather?.summary, 140), high: clean(raw?.weather?.high, 60), low: clean(raw?.weather?.low, 60) },
     quote: { text: clean(raw?.quote?.text, 280), who: clean(raw?.quote?.who, 80) },
-    correction: clean(raw?.correction, 300),
+    correction: clean(raw?.correction, 300).replace(/^correction[:.\s-]*/i, ""),
   };
   if (!out.headline || !out.lead.body.length) throw new Error("editor returned an empty front page");
   return out;
 }
 
 async function editorSetsPage(paper: { name: string; motto: string }, desk: Dispatch[]) {
-  const openai = new OpenAI(); // OPENAI_API_KEY + OPENAI_BASE_URL are injected by Netlify AI Gateway
+  const openai = ai(); // OPENAI_API_KEY + OPENAI_BASE_URL are injected by Netlify AI Gateway
   const wire = desk.map((d) => `- [${d.kind}] ${d.author}: ${d.body}`).join("\n");
   const res = await openai.chat.completions.create({
     model: MODEL,
@@ -128,7 +131,7 @@ Plain English, no buzzwords, no emoji, no exclamation marks. Avoid: delve, tapes
 Return JSON only: {"title":string (max 8 words, newspaper style),"body":[3 or 4 paragraphs, each under 90 words],"signoff":string (e.g. "The Editor")}`;
 
 async function editorWritesLetter(paper: { name: string }, year: number, rows: any[]) {
-  const openai = new OpenAI();
+  const openai = ai();
   const wire = rows.map((d) => `${String(d.created_at).slice(0, 10)} [${d.kind}] ${d.author}: ${d.body}`).join("\n");
   const res = await openai.chat.completions.create({
     model: MODEL,
@@ -184,6 +187,7 @@ export default async (req: Request, context: Context) => {
       return json({ slug }, 201);
     }
 
+    if (parts[0] === "health") return json({ gateway: Boolean(env("OPENAI_API_KEY") && env("OPENAI_BASE_URL")), model: MODEL });
     if (parts[0] !== "papers" || !parts[1]) return fail("Not found", 404);
     const slug = clean(parts[1], 64);
     const paper = await getPaper(slug);
