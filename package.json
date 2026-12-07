@@ -1,0 +1,21 @@
+{
+  "name": "standup-press",
+  "version": "1.0.0",
+  "description": "Your team's standup, printed as a morning paper.",
+  "scripts": {
+    "dev": "netlify dev",
+    "seed": "python3 scripts/seed.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@netlify/database": "^2.0.4",
+    "openai": "^7.71.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^6.1.2"
+  },
+  "private": true
+}

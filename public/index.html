@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standup Press · your team's standup, printed as a morning paper</title>
+<meta name="description" content="Your team files short dispatches. Overnight, an AI night editor sets them as the front page of a morning paper. Every edition is kept in the morgue.">
+<meta property="og:title" content="Standup Press">
+<meta property="og:description" content="Your team's standup, printed as a morning paper.">
+<meta property="og:image" content="/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.1"/></filter>
+</svg>
+<header class="chrome">
+  <a href="/" class="brand">Standup&nbsp;Press</a>
+  <nav id="nav"></nav>
+</header>
+<main id="app" aria-live="polite"></main>
+<footer class="colophon">
+  Set in Libre Caslon &amp; Courier Prime. Dispatches are kept in Netlify Database; the night editor works through Netlify AI Gateway.
+  Anyone with a paper's link can read it and file to it, so keep secrets off the wire. <a href="/p/hollyhock-ledger">See a sample paper</a>.
+</footer>
+<script src="/app.js" type="module"></script>
+</body>
+</html>
