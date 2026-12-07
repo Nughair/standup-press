@@ -45,6 +45,37 @@ function setNav(links) {
   nav.replaceChildren(...links.map(([label, href, cur]) => h("a", { href, "aria-current": cur ? "page" : null }, label)));
 }
 
+/* ---------------- the press: streams the newsroom at work ---------------- */
+async function goToPress(slug) {
+  const log = h("ol", { class: "ticker", "aria-live": "polite" });
+  const overlay = h("div", { class: "press", role: "dialog", "aria-modal": "true", "aria-label": "Going to press" }, h("div", { class: "press-in" },
+    h("p", { class: "press-title" }, "Stop the presses"),
+    h("div", { class: "roll", "aria-hidden": "true" }, Array.from({ length: 7 }, () => h("div", { class: "line" }))),
+    log));
+  document.body.append(overlay);
+  const say = (text, cls) => { log.querySelectorAll("li.now").forEach((li) => li.classList.remove("now")); log.append(h("li", { class: `now ${cls || ""}` }, text)); };
+  say("Copy goes down to the night desk");
+  try {
+    const res = await fetch(`/api/papers/${slug}/press`, { method: "POST", headers: { accept: "application/x-ndjson" } });
+    if (!res.ok || !res.body) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "The press jammed."); }
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "", edition = null;
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.stage === "error") throw new Error(ev.error);
+        if (ev.stage === "done") edition = ev.edition; else say(ev.text, ev.stage);
+      }
+    }
+    if (!edition) throw new Error("The press jammed. Please try again.");
+    say("Folded. Here is your paper", "done");
+    await new Promise((r) => setTimeout(r, 900));
+    return edition;
+  } finally { overlay.remove(); }
+}
+
 /* ---------------- masthead ---------------- */
 function masthead({ name, motto, left, right, date, number, extra }) {
   return [
@@ -117,11 +148,36 @@ function frontPage(paper, ed) {
           h("p", { class: "byline" }, s.byline),
           s.body.map((p) => h("p", {}, p))))) : null),
       side),
+    factBadge(ed),
+    shareRow(paper, ed),
     h("p", { class: "setby" }, ed.set_by === "ai"
       ? `Set by the night editor (${ed.model}) via Netlify AI Gateway from ${countDispatches(c)} dispatches, using only what was filed.`
       : ed.set_by === "archive" ? `From the morgue: ${countDispatches(c)} dispatches, sample data.` : "Set by hand by the compositor; the night editor was out."),
   );
 }
+function factBadge(ed) {
+  const f = ed.factcheck;
+  if (!f || !f.claims_checked) return null;
+  const corrected = f.verdict === "corrected";
+  return h("details", { class: "factcheck" },
+    h("summary", {}, h("span", { class: "stamp" }, corrected ? "Fact-checked · corrected" : "Fact-checked"),
+      corrected ? ` ${f.claims_checked} claims checked against the wire by ${f.model}; ${f.problems.length} sent back and rewritten before print.`
+                : ` All ${f.claims_checked} claims checked against the wire by ${f.model}. Nothing invented.`),
+    corrected ? h("ul", {}, f.problems.map((p) => h("li", {}, h("s", {}, p.text), " — ", p.why))) :
+      h("p", {}, "A second model, from a different lab, reads the finished page and checks every name, number and outcome against the dispatches before the plates are inked."));
+}
+
+function shareRow(paper, ed) {
+  const link = `${location.origin}/p/${paper.slug}/${ed.number}`;
+  return h("div", { class: "share noprint" },
+    h("button", { class: "linkish", type: "button", onclick: async (e) => {
+      try { if (navigator.share && matchMedia("(pointer:coarse)").matches) await navigator.share({ title: ed.content.headline, url: link });
+            else { await navigator.clipboard.writeText(link); e.target.textContent = "Link copied"; } } catch {}
+    } }, "Share this edition"),
+    h("a", { class: "linkish", href: `/og/${paper.slug}/${ed.number}.png`, download: `${paper.slug}-no-${ed.number}.png` }, "Download front page (PNG)"),
+    h("button", { class: "linkish", type: "button", onclick: () => print() }, "Print / save PDF"));
+}
+
 const countDispatches = (c) => ["shipped", "doing", "blocked", "kudos", "note"].reduce((a, k) => a + (c.stats?.[k] || 0), 0);
 
 function emptyFront(paper) {
@@ -189,22 +245,14 @@ function deskView(paper, desk, archive, onPrinted) {
 
   pressBtn.addEventListener("click", async () => {
     pressBtn.disabled = true;
-    const overlay = h("div", { class: "press", role: "alert" }, h("div", {},
-      h("div", { class: "roll" }, Array.from({ length: 9 }, () => h("div", { class: "line" }))),
-      h("p", {}, "Stop the presses")));
-    document.body.append(overlay);
-    const lines = ["Stop the presses", "Setting the lead", "Pulling the classifieds", "Inking the plates", "Folding"];
-    let i = 0; const tick = setInterval(() => (overlay.querySelector("p").textContent = lines[++i % lines.length]), 1400);
     try {
-      const { edition } = await api(`papers/${paper.slug}/press`, { method: "POST" });
+      const edition = await goToPress(paper.slug);
       items = []; renderWire(); onPrinted(edition);
-      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) { msg.className = "msg err"; msg.textContent = e.message; pressBtn.disabled = false; }
-    clearInterval(tick); overlay.remove();
   });
 
   const sampleDay = async () => {
-    const names = [localStorage.getItem("byline") || "You", "Sam", "Noor"];
+    const names = [localStorage.getItem("byline") || "Lena Park", "Sam Achebe", "Noor Haddad"];
     const day = [
       [names[1], "shipped", "Shipped the new onboarding checklist. Three new hires used it this week without asking a single question."],
       [names[0], "doing", "Halfway through moving our reports off the old cron box. Nightly totals now come from the database."],
@@ -227,7 +275,7 @@ function deskView(paper, desk, archive, onPrinted) {
       form, msg),
     h("div", {},
       h("div", { class: "card" }, h("h3", {}, "On the Wire"), wire, h("div", { class: "row" }, pressBtn, sampleBtn)),
-      h("div", { class: "card", style: "margin-top:1.2rem" }, h("h3", {}, "The Morgue"),
+      h("div", { class: "card", style: "margin-top:1.2rem" }, h("h3", {}, "The Morgue"), searchBox(paper),
         archive.length ? h("ul", { class: "morgue" }, archive.map((a) => h("li", {},
           h("span", { class: "no" }, `No. ${a.number}`),
           h("a", { href: `/p/${paper.slug}/${a.number}`, "data-link": "" }, a.headline || "Untitled"),
@@ -261,6 +309,26 @@ function letterBox(slug, d) {
   return box;
 }
 
+function searchBox(paper) {
+  const out = h("ul", { class: "morgue results", "aria-live": "polite" });
+  let timer;
+  const input = h("input", { type: "search", placeholder: "Search every front page (e.g. Dublin, waitlist)", "aria-label": "Search the morgue",
+    oninput: () => { clearTimeout(timer); timer = setTimeout(run, 250); } });
+  async function run() {
+    const q = input.value.trim();
+    if (q.length < 2) return out.replaceChildren();
+    try {
+      const { results } = await api(`papers/${paper.slug}/search?q=${encodeURIComponent(q)}`);
+      out.replaceChildren(...(results.length ? results.map((r) => h("li", { class: "hit" },
+        h("span", { class: "no" }, `No. ${r.number}`),
+        h("span", {}, h("a", { href: `/p/${paper.slug}/${r.number}`, "data-link": "" }, r.headline),
+          h("small", {}, ...String(r.snippet || "").split(/(<<.*?>>)/).map((t) => t.startsWith("<<") ? h("mark", {}, t.slice(2, -2)) : t))))) :
+        [h("li", { class: "empty" }, "Nothing in the morgue matches.")]));
+    } catch (e) { out.replaceChildren(h("li", { class: "empty" }, e.message)); }
+  }
+  return h("div", { class: "search" }, input, out);
+}
+
 /* ---------------- views ---------------- */
 async function paperView(slug, number) {
   app.replaceChildren(h("p", { class: "colophon" }, "Fetching the morning paper…"));
@@ -273,6 +341,8 @@ async function paperView(slug, number) {
   document.title = `${paper.name} · Standup Press`;
   setNav([["Today", `/p/${slug}`, !number], ["Almanac", `/p/${slug}/almanac`], ["Start your own paper", "/"]]);
   const holder = h("div", {}, ed ? frontPage(paper, ed) : emptyFront(paper));
+  const note = data.sample ? h("p", { class: "colophon noprint", style: "margin:.4rem auto .2rem" },
+    "This is a public sample paper for a fictional team. File a dispatch and go to press; it tidies itself after 30 quiet minutes.") : null;
   const deskEl = deskView(paper, desk, archive, (edition) => {
     holder.replaceChildren(frontPage(paper, edition));
     archive.unshift({ number: edition.number, created_at: edition.created_at, headline: edition.content.headline });
@@ -280,7 +350,7 @@ async function paperView(slug, number) {
   });
   const back = number && data.edition && Number(number) !== data.edition.number
     ? h("p", { class: "colophon noprint", style: "margin:.6rem auto 0" }, `From the morgue: edition No. ${number}. `, h("a", { href: `/p/${slug}`, "data-link": "" }, "Back to today’s paper")) : null;
-  app.replaceChildren(...[back, holder, deskEl].filter(Boolean));
+  app.replaceChildren(...[note, back, holder, deskEl].filter(Boolean));
 }
 
 async function almanacView(slug) {
@@ -317,7 +387,8 @@ async function almanacView(slug) {
       h("div", { class: "box" }, h("h4", {}, "The Year by Month"), monthsSvg, h("p", { class: "byline", style: "text-align:center" }, "Outline: all dispatches · hatched: shipped")),
       h("div", { class: "box" }, h("h4", {}, "Honours"),
         top ? h("p", {}, h("b", {}, "Most prolific correspondent: "), `${top.author}, ${top.filed} dispatches.`) : h("p", { class: "empty" }, "No correspondents yet."),
-        kudosKing && kudosKing.kudos_given ? h("p", {}, h("b", {}, "Most generous letter-writer: "), `${kudosKing.author}, ${kudosKing.kudos_given} thank-yous.`) : null)),
+        kudosKing && kudosKing.kudos_given ? h("p", {}, h("b", {}, "Most generous letter-writer: "), `${kudosKing.author}, ${kudosKing.kudos_given} thank-yous.`) : null,
+        d.checks && d.checks.claims ? h("p", {}, h("b", {}, "Fact-checking desk: "), `${d.checks.claims} claims checked against the wire${d.checks.corrected ? `, ${d.checks.corrected} edition${d.checks.corrected > 1 ? "s" : ""} corrected before print` : ""}.`) : null)),
     h("div", { class: "box" }, h("h4", {}, "The Masthead"),
       h("table", { class: "ledger" }, h("thead", {}, h("tr", {}, ["Correspondent", "Filed", "Shipped", "Blocked", "Kudos"].map((t) => h("th", {}, t)))),
         h("tbody", {}, d.people.map((p) => h("tr", {}, h("td", {}, p.author), h("td", {}, p.filed), h("td", {}, p.shipped), h("td", {}, p.blocked), h("td", {}, p.kudos_given)))))),
@@ -325,6 +396,15 @@ async function almanacView(slug) {
       d.headlines.length ? h("ol", { class: "headlines" }, d.headlines.map((x) => h("li", {},
         h("a", { href: `/p/${slug}/${x.number}`, "data-link": "" }, x.headline), " ", h("span", { class: "byline" }, fmtDate(x.created_at, { month: "short", day: "numeric" }))))) : h("p", { class: "empty" }, "Nothing printed yet this year.")),
   ));
+}
+
+async function printDemo(e) {
+  const btn = e.currentTarget; btn.disabled = true;
+  try {
+    const { slug } = await api("demo", { method: "POST" });
+    await goToPress(slug);
+    go(`/p/${slug}`);
+  } catch (err) { btn.disabled = false; alert(err.message); }
 }
 
 function home() {
@@ -352,8 +432,9 @@ function home() {
         h("h2", {}, "Team swaps daily standup for a morning paper, reads it with coffee"),
         h("p", { class: "deck" }, "Dispatches filed through the day are set overnight into a proper front page. Blockers land in the classifieds. Thank-yous become letters to the editor."),
         h("div", { class: "row cta" },
-          h("a", { class: "btn red", href: "/p/hollyhock-ledger", "data-link": "" }, "Read the sample paper →"),
-          h("a", { class: "btn ghost", href: "#found", onclick: (e) => { e.preventDefault(); document.getElementById("name").focus(); } }, "Start your own, free")),
+          h("button", { class: "btn red big-cta", type: "button", onclick: printDemo }, "Print a front page now →"),
+          h("a", { class: "btn ghost", href: "/p/hollyhock-ledger", "data-link": "" }, "Read the sample paper")),
+        h("p", { class: "cta-note" }, "One click: a sample team's day goes to the night editor, a second AI fact-checks it, and the page is printed. About ten seconds."),
         h("p", { class: "byline" }, "From the Wire Desk"),
         h("div", { class: "cols" },
           h("p", {}, "The standup meeting asks fifteen people to listen to fourteen updates that do not concern them. The paper asks nothing. You file a sentence when something happens: shipped, in progress, blocked, or a thank-you to a colleague. Nobody has to be in the same room or the same time zone."),
@@ -369,6 +450,9 @@ function home() {
           h("div", { class: "mini-page" }, h("b", {}, "Invoice export ships; finance stops pasting"),
             h("span", {}, "Help Wanted: a yes on the SMS budget · Letters: “Thanks, Ada”"))),
         h("div", { class: "box" }, h("h4", {}, "Found a Paper"), h("p", { style: "font-size:.9rem;margin:.1rem 0 .4rem" }, "Free. No account. Share the link with your team."), form),
+        h("div", { class: "box" }, h("h4", {}, "Under the Hood"),
+          h("p", { class: "hood" }, h("b", {}, "Netlify AI Gateway. "), "Two models from two labs, no API keys: an OpenAI model drafts the page as structured JSON, an Anthropic model fact-checks every claim against the wire, and flagged lines go back for a rewrite. Progress streams live to the press room."),
+          h("p", { class: "hood" }, h("b", {}, "Netlify Database. "), "Postgres with migrations: every dispatch, edition and fact-check. Printing is one transaction. The morgue has full-text search; the Almanac is SQL over the year; rate limits live there too.")),
         h("div", { class: "box" }, h("h4", {}, "How It Works"),
           h("ol", { class: "how" }, h("li", {}, "File short dispatches through the day."), h("li", {}, "Go to press. The night editor sets the page."), h("li", {}, "Read it in the morning. Print it if you like."), h("li", {}, "At year end, open the Almanac."))),
         h("div", { class: "box" }, h("h4", {}, "On the Newsstand"),

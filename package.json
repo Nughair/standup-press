@@ -11,8 +11,11 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@netlify/database": "^2.0.4",
-    "openai": "^7.71.0"
+    "@resvg/resvg-wasm": "^2.6.2",
+    "openai": "^7.71.0",
+    "satori": "^0.64.3"
   },
   "devDependencies": {
     "@netlify/functions": "^6.1.2"

@@ -4,11 +4,8 @@
 
 [functions]
   node_bundler = "esbuild"
+  included_files = ["netlify/assets/fonts/*.ttf", "node_modules/@resvg/resvg-wasm/index_bg.wasm"]
 
-[[redirects]]
-  from = "/p/*"
-  to = "/index.html"
-  status = 200
 
 [[headers]]
   for = "/*"
